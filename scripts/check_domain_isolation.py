@@ -247,7 +247,7 @@ def main():
                 })
         
         # 检查 NSAppTransportSecurity 中的异常配置
-        plist_content = plist_data.get("data", {})
+        plist_content = plist_data.get("data", {}) or {}
         if "NSAppTransportSecurity" in plist_content:
             ats = plist_content["NSAppTransportSecurity"]
             if ats.get("NSAllowsArbitraryLoads"):

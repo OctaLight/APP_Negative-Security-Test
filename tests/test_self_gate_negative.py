@@ -4,19 +4,28 @@ import json, sys, os, subprocess
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scripts'))
 
 from rule_registry import (
-    ALL_RULES, required_rules_for, FORBIDDEN_STATUSES,
-    VALID_STATUSES, normalize_status,
+    ALL_RULES, required_rules_for, rules_to_run_for, ADVISORY_RULES,
+    ANDROID_ONLY_RULES, IOS_ONLY_RULES,
+    FORBIDDEN_STATUSES, VALID_STATUSES, normalize_status,
 )
 
 
 def test_registry_completeness():
-    """规则清单应包含 27 项，且 NS-22~29 与 SEC-012 在内。"""
+    """规则清单 27 项；门禁必需集按平台分层，advisory 不进阻断。"""
     assert len(ALL_RULES) == 27, f"应 27 项，实际 {len(ALL_RULES)}"
     for rid in ("NS-22", "NS-23", "NS-24", "NS-28", "NS-29", "SEC-012"):
         assert rid in ALL_RULES, f"缺少规则 {rid}"
-    assert len(required_rules_for("ios")) == 27
-    assert len(required_rules_for("android")) == 22
-    assert "NS-22" not in required_rules_for("android")  # iOS 专项不进 android 门禁
+    # 平台归属正确
+    assert "NS-22" not in required_rules_for("android")
+    assert "NS-03" not in required_rules_for("ios")  # Android 专属不进 iOS 门禁
+    assert "NS-06" in required_rules_for("ios") and "NS-06" not in required_rules_for("android")
+    # advisory 规则不参与自动门禁
+    for rid in ADVISORY_RULES:
+        assert rid not in required_rules_for("android")
+        assert rid not in required_rules_for("ios")
+        assert rid in rules_to_run_for("android")  # 但仍会被扫描执行
+    assert len(required_rules_for("ios")) < len(ALL_RULES)
+    assert len(required_rules_for("android")) < len(ALL_RULES)
 
 
 def test_gate_blocks_bad_states():

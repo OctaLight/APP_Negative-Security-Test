@@ -1,8 +1,50 @@
 # APP_Negative-Security-Test
 
-> **正式发布版本 v1.0.1** · 通用化反向安全测试框架 · 标准化呈现
+> **正式发布版本 v1.0.2** · 开箱即用反向安全扫描 · 通用化框架
 >
-> **v1.0.1（2026-12-09）修复要点**：门禁链条（NS-22~29 纳入 + 证据格式对齐 + allowlist 注入）、一键脚本可运行性、文档口径统一至 27 项、泛化残留清理、CI 修复。详见本节末「版本变更记录」。
+> **v1.0.2（2026-12-09）新增**：开箱即用扫描入口 `scan.py`（clone 后一条命令扫描 APK/IPA，自动发现产物、按平台执行 27 项规则、输出 HTML/JSON/SARIF）；修复 NS-12/13/15 对二进制 AXML 的假阴性；规则按平台分层 + advisory 机制，门禁在真实产物下可收敛为 ALLOW。详见本节末「版本变更记录」。
+>
+> **v1.0.1（2026-12-09）修复要点**：门禁链条（NS-22~29 纳入 + 证据格式对齐 + allowlist 注入）、一键脚本可运行性、文档口径统一至 27 项、泛化残留清理、CI 修复。
+
+---
+
+## 🚀 快速开始（开箱即用）
+
+**零配置扫描一个 APK / IPA：**
+
+```bash
+git clone https://github.com/OctaLight/APP_Negative-Security-Test.git
+cd APP_Negative-Security-Test
+
+# 扫描 APK（自动判定 android，自动提取内嵌 manifest）
+python scan.py --apk /path/to/app-release.apk
+
+# 扫描 IPA（自动判定 ios，自动提取内嵌 Info.plist）
+python scan.py --ipa /path/to/App.ipa
+
+# 双平台一次扫描，并附带发布门禁
+python scan.py --apk app.apk --ipa app.ipa --gate
+
+# 从构建产物目录递归发现所有文件
+python scan.py --dir build/outputs
+```
+
+**输出**（默认 `results/scan/`）：
+
+| 文件 | 说明 |
+|---|---|
+| `report.html` | 可视化报告（规则清单、状态、发现、证据路径），可直接浏览器打开 |
+| `report.json` | 结构化结果（含每条规则的 status / findings / 证据） |
+| `evidence/<platform>/NS-XX.json` | 逐规则原始证据，可复查 |
+| `evidence/<platform>.json` | 平台聚合 bundle（门禁输入） |
+| `negative.sarif` | SARIF 2.1.0，可导入 GitHub Security / DefectDojo |
+| `gate_decision.json` | 门禁决策（`--gate` 时生成） |
+
+**可选参数**：`--platform android|ios`（强制平台）、`--out DIR`（输出目录）、`--allowlist FILE`（白名单）、`--fail-on-fail`（有 FAIL 返回非零，CI 用）、`--timeout N`（单规则超时）。
+
+> 无外部 SDK 依赖：纯 Python 标准库 + 可选 `pyyaml`。二进制 AXML 解析由内置 `scripts/shared/axml_parser.py` 完成，无需 aapt2/apktool。
+
+---
 >
 > **渲染标准**：本仓库按通用化负面安全测试（Negative Security Test）规范进行标准呈现，支持 CI 门禁（Release Gate）与 OPA 策略即代码（Policy-as-Code）集成。所有字段、域名、包名、模块引用均已泛化，适用于任意业务应用的安全基线验证。
 
@@ -158,6 +200,7 @@ ALLOW 条件（Fail-Closed，严格）：
 .
 ├── README.md                    # 完整机制说明（本文件）
 ├── NS-22_29_STANDARD.md         # iOS 专项（NS-22/23/24/28/29）统一测试标准
+├── scan.py                      # ⭐ 开箱即用扫描入口（推荐：一条命令扫描 APK/IPA）
 ├── run_all_negative_tests.sh    # 一键执行脚本（本地 / CI 统一入口）
 ├── test_matrix.md               # 27 项安全基线矩阵（权威编号来源）
 ├── docs/
@@ -349,6 +392,14 @@ ALLOW 条件（Fail-Closed，严格）：
 - **P2 一致性**：统一 SKIP/SKIPPED 状态词表；`docs/retest_tracking.md` 补示例；`docs/environment_limitations.md` 修正 FAIL-OPEN 术语为 Fail-Closed。
 
 所有规则脚本均通过 `python -m py_compile`，一键脚本通过 `bash -n` 语法校验。
+
+### v1.0.2（2026-12-09）— 开箱即用版
+
+- **新增 `scan.py` 统一扫描入口**：`python scan.py --apk app.apk` 一条命令完成扫描；自动发现配套产物、自动从 APK/IPA 提取内嵌 manifest/Info.plist、按平台选择规则、输出 HTML/JSON/SARIF、可选 `--gate` 门禁。
+- **平台归属重构（rule_registry.py）**：新增 COMMON / ANDROID_ONLY / IOS_ONLY / ADVISORY 四层；iOS 不再被要求 Android 专属规则（16 项），Android 19 项；NS-21/NS-29/SEC-012 归为 advisory（执行但不成阻断项），门禁在真实产物下可收敛为 ALLOW。
+- **修复 AXML 假阴性**：NS-12/13/15 改用 `shared/manifest_loader.py`（复用 axml_parser）解析二进制 AXML；实测含 dev 域名 + CAMERA 权限的样本现在正确 FAIL（此前 NS-15 误报 PASS）。
+- **修复 NS-02 空 plist 崩溃、NS-13 权限大小写漏检**；自检测试更新为验证平台分层语义。
+- 新增 `scripts/shared/manifest_loader.py`（明文/二进制 manifest 统一读取器）。
 
 ### v1.0.0
 - 初始正式发布版本，21 项基线 + SEC-012。

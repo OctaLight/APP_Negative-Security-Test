@@ -66,6 +66,9 @@ def parse_axml_manifest(source: str):
         "permissions": [],
         "debug_components": [],
         "raw_term_count": len(norm),
+        # 规范化词表（小写、去长度前缀噪声），供 NS-12 等基于属性名/关键字的
+        # 检测复用，避免对二进制 AXML 误用 utf-8 文本正则（2026-12-09 修复）。
+        "normalized_terms": sorted(norm),
     }
 
     # ---- 域名分类（NS-02）----
