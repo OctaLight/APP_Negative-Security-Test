@@ -24,7 +24,7 @@ default:
 # ---------------------------------------------------------------------------
 # 构建阶段（示例，请按实际 Flutter 构建命令替换）
 # ---------------------------------------------------------------------------
-build-android:
+build-app:
   stage: build
   tags: [macos, flutter]   # 需要 macOS runner（iOS）或 Linux runner（Android）
   script:
@@ -58,7 +58,7 @@ build-logs:
 # ---------------------------------------------------------------------------
 negative-tests-android:
   stage: security-test
-  needs: [build-android]
+  needs: [build-app]
   tags: [linux, security]
   script:
     - export NEGATIVE_TEST_ARTIFACTS_DIR=${ARTIFACTS_DIR}
@@ -82,7 +82,7 @@ negative-tests-android:
 
 negative-tests-ios:
   stage: security-test
-  needs: [build-android]
+  needs: [build-app]
   tags: [macos, security]
   script:
     - export NEGATIVE_TEST_ARTIFACTS_DIR=${ARTIFACTS_DIR}
@@ -137,8 +137,7 @@ generate-sarif:
   needs: [release-gate]
   tags: [linux, security]
   script:
-    - python3 scripts/generate_sarif.py --results-dir ${RESULTS_DIR} --output ${RESULTS_DIR}/negative.sarif 2>/dev/null || \
-      echo "SARIF 生成跳过（脚本未实现）"
+    - python3 scripts/generate_sarif.py --results-dir ${RESULTS_DIR} --output ${RESULTS_DIR}/negative.sarif
   artifacts:
     paths:
       - ${RESULTS_DIR}/negative.sarif

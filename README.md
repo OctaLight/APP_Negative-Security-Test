@@ -1,6 +1,8 @@
 # APP_Negative-Security-Test
 
-> **正式发布版本 v1.0.0** · 通用化反向安全测试框架 · 标准化呈现
+> **正式发布版本 v1.0.1** · 通用化反向安全测试框架 · 标准化呈现
+>
+> **v1.0.1（2026-12-09）修复要点**：门禁链条（NS-22~29 纳入 + 证据格式对齐 + allowlist 注入）、一键脚本可运行性、文档口径统一至 27 项、泛化残留清理、CI 修复。详见本节末「版本变更记录」。
 >
 > **渲染标准**：本仓库按通用化负面安全测试（Negative Security Test）规范进行标准呈现，支持 CI 门禁（Release Gate）与 OPA 策略即代码（Policy-as-Code）集成。所有字段、域名、包名、模块引用均已泛化，适用于任意业务应用的安全基线验证。
 
@@ -8,11 +10,11 @@ App 生产构建 **反向安全测试（Negative Security Test）+ CI 发布门�
 
 > 核心思想：把生产包安全要求转化为 **反向断言（必须为 FALSE 才算 PASS）的自动化测试**，在 CI 流水线中做强制门禁——任意一条红线被触碰，构建直接阻断，不允许发布。
 
-本仓库覆盖从 **原始 9 条生产安全红线**（NS-01~NS-09）到 **扩展 21 项完整能力框架**（NS-01~NS-21 + SEC-012）的反向测试体系，包含静态扫描、动态验证、构建检查、第三方依赖审计、网络安全配置、权限审计、组件暴露检测、WebView 安全、本地数据残留、屏幕隐私、产物完整性、动态禁止能力测试等完整维度，并集成 OPA 策略即代码（Policy-as-Code）实现自动化门禁。
+本仓库覆盖从 **原始 9 条生产安全红线**（NS-01~NS-09）到 **扩展 27 项完整能力框架**（NS-01~NS-21 + iOS 专项 NS-22/23/24/28/29 + SEC-012）的反向测试体系，包含静态扫描、动态验证、构建检查、第三方依赖审计、网络安全配置、权限审计、组件暴露检测、WebView 安全、本地数据残留、屏幕隐私、产物完整性、动态禁止能力测试等完整维度，并集成 OPA 策略即代码（Policy-as-Code）实现自动化门禁。
 
 ---
 
-## 完整能力框架（21 项安全基线）
+## 完整能力框架（27 项安全基线）
 
 本机制将安全控制分为四个层次：**静态检查层**（构建包内容扫描）、**动态验证层**（运行时行为验证）、**构建配置层**（构建参数与产物完整性）、**第三方与环境层**（依赖、网络、权限、组件暴露）。
 
@@ -32,6 +34,8 @@ App 生产构建 **反向安全测试（Negative Security Test）+ CI 发布门�
 
 ### 扩展能力框架（NS-10 ~ NS-21 + SEC-012）
 
+> iOS 专项 NS-22/23/24/28/29 见下方「iOS 专项能力框架」。完整权威清单见 `test_matrix.md` 与 `scripts/rule_registry.py`。
+
 | 编号 | 安全目标 | 检测内容 | 完整状态 |
 |---|---|---|---|
 | **NS-10** | 第三方依赖 / SDK 安全 | Flutter Plugin、Native Library、SDK 扫描 + `SBOM` 对比 | ✅ 真实执行（`check_dependency_audit.py` 解析 `pubspec.yaml`/`build.gradle`，上下文分类已修正） |
@@ -47,6 +51,19 @@ App 生产构建 **反向安全测试（Negative Security Test）+ CI 发布门�
 | **NS-20** | 发布产物清单 / 安全库存 | 自动列出 `dex`、`native .so`、`assets`、`flutter_assets`、`config`、`test/mock/debug resources` 等类型，生成安全库存报告 | ✅ 真实执行（`check_release_inventory.py` 清单 + 禁止路径检测） |
 | **NS-21** | 禁止能力动态测试 | 实际尝试触发 `Oops/DevMenu`、访问 `dev` 深链、连接 `Mock Server`、执行 `debug` 操作，验证生产包不具备不应有能力 | ⚠️ 依赖设备/模拟器（`check_forbidden_capability.py` 输出 SKIPPED → BLOCK） |
 | **SEC-012** | Release 构建配置检查 | 构建参数 `--release`、`--obfuscate`、`--split-debug-info`、`minifyEnabled`、`proguardFiles` 验证 | ✅ 真实执行（`check_release_config.py` 构建参数验证，完整验证需构建日志） |
+
+### iOS 专项能力框架（NS-22 / NS-23 / NS-24 / NS-28 / NS-29）
+
+> 统一流程、四状态定义（PASS/FAIL/REVIEW/SKIP）与目录标准见 `NS-22_29_STANDARD.md`。
+> 核心原则：**工具执行失败 ≠ 安全 FAIL**（如 `codesign`/`curl` 不可用 → REVIEW + `reason=tool_unavailable`）。
+
+| 编号 | 安全目标 | 检测内容 | 完整状态 |
+|---|---|---|---|
+| **NS-22** | iOS Entitlements / 系统权限 | Profile vs codesign vs Info.plist 三方对照；过度授权检查（App Groups / Keychain / Associated Domains / iCloud） | ⚠️ 框架完整，完整判定需 macOS + Xcode 人工 REVIEW |
+| **NS-23** | Universal Link / AASA | AASA JSON 解析（非仅 HTTP 200）、appID（TeamID.BundleID）校验、paths 过宽匹配、正/反向测试计划 | ⚠️ 框架完整，动态正/反向测试需真机 |
+| **NS-24** | Custom URL Scheme / OAuth | Scheme 用途表（不因存在即判 FAIL）、OAuth 回调动态测试计划、Scheme 劫持验证条件 | ⚠️ 框架完整，动态验证需环境 |
+| **NS-28** | iOS ATS / TLS | `NSAllowsArbitraryLoads` 直接 FAIL、真实 TLS 测试计划；无 Certificate Pinning ≠ FAIL | ⚠️ 框架完整，动态验证需环境 |
+| **NS-29** | AuthN / AuthZ 负向测试 | 角色矩阵 + 资源矩阵、动态业务越权测试计划；无真实环境 → REVIEW（不得直接 PASS） | ⚠️ 框架完整，动态业务验证需环境 |
 
 ---
 
@@ -66,12 +83,12 @@ bash run_all_negative_tests.sh \
 
 ### Phase 2：完整反向测试（CI 阶段，含动态验证）
 
-在 `macos-latest`（构建 + iOS 测试）和 `ubuntu-latest`（Android 测试 + 门禁）环境执行完整流水线：
+CI 模板见 `ci-templates/gitlab-ci-negative-security.yml`（GitLab CI，含 build-app / 双平台测试 / release-gate / generate-sarif 阶段）。完整流水线命令示例：
 
 ```bash
 # 完整流水线执行
 python -m pytest tests/test_negative_security.py -v \
-  --junitxml=results/test.xml --sarif=results/test.sarif
+  --junitxml=results/test.xml
 
 # 动态触发验证（需模拟器/真机环境）
 python tests/test_dynamic_debug_trigger.py \
@@ -97,17 +114,23 @@ python scripts/gate_decision.py \
 门禁评估逻辑（集成分类机制）：
 
 ```
-所有平台证据收集
+所有平台证据收集（evidence/NS-XX.json）
   ↓
-每条规则状态分类（PASS / FAIL / REVIEW / THIRDPARTY / ALLOWLIST / CRITICAL / HIGH / MEDIUM / LOW）
+evidence_adapter → 平台聚合 bundle（status + rules[{id,status}]）
   ↓
-OPA 策略评估（negative.rego）
+gate_decision.py 注入 required_rules（来自 rule_registry.py）与 --allowlist
   ↓
-默认拒绝（default allow = false）
+OPA 策略评估（negative.rego，default allow = false）
   ↓
-规则：无 CRITICAL / HIGH 级别 FAIL → ALLOW
-      有任意 CRITICAL / HIGH 级别 FAIL → BLOCK
-      REVIEW 项目需人工确认后才能 ALLOW
+ALLOW 条件（Fail-Closed，严格）：
+      · 每个平台证据 status == PASS
+      · 每条必需规则都有证据且状态为 PASS
+      · 或状态为 ALLOWLIST，或 THIRDPARTY 且 id 在 allowlist 中
+      · 无禁止状态（FAIL / REVIEW / SKIP / UNKNOWN / FRAMEWORK_READY / SKIPPED）
+  ↓
+任一条件不满足 → BLOCK（阻断发布）
+注：CRITICAL/HIGH/MEDIUM/LOW 为 reporting 分级标签，不直接参与 OPA 放行判定；
+    REVIEW/SKIP 须经人工复核后写回 PASS（或确认不适用）才可 ALLOW。
 ```
 
 ---
@@ -119,13 +142,13 @@ OPA 策略评估（negative.rego）
 | 文件类型 | 路径示例 | 生成方式 | 用途 |
 |---|---|---|---|
 | JUnit XML | `results/android.xml` / `results/ios.xml` | `pytest --junitxml` | CI 解析 PASS/FAIL 数量 |
-| SARIF | `results/android.sarif` | 测试框架生成 | 安全扫描标准格式（可导入 GitHub Security / DefectDojo） |
-| JSON 证据（每条规则） | `results/evidence/NS-01.json` ... `NS-21.json` | 每个 `check_*.py` 输出 | 机器可读的每条规则检测结果 |
+| SARIF | `results/negative.sarif` | `scripts/generate_sarif.py` | 证据转换的 SARIF 2.1.0（可导入 GitHub Security / DefectDojo） |
+| JSON 证据（每条规则） | `results/evidence/NS-01.json` ... `NS-29.json`、`SEC-012.json` | 每个 `check_*.py` 输出 | 机器可读的每条规则检测结果 |
 | 策略评估结果 | `results/policy_decision.json` | `gate_decision.py` 生成 | OPA 评估 `data.release.allow` 结果 |
 | 执行日志 | `results/run_YYYYMMDD_HHMMSS.log` | `run_all_negative_tests.sh` 产生 | 完整脚本执行过程（stdout/stderr） |
-| 安全测试矩阵 | `test_matrix.md` | 静态文档 | 21 项基线规则状态映射 |
+| 安全测试矩阵 | `test_matrix.md` | 静态文档 | 27 项基线规则状态映射（与 rule_registry.py 同步） |
 | 流水线架构图 | `docs/pipeline_diagram.md` | 静态文档 | CI 流程可视化 |
-| 完整报告模板 | `results/evidence/DESKTOP_APK_SCAN/APK_SCAN_REPORT.md` | 扫描报告示例 | 实际构建包反向检测完整报告格式 |
+| 报告格式说明 | `docs/MANUAL_TEST_MATRIX.md` | 静态文档 | 人工/动态辅助验证与证据记录格式 |
 
 ---
 
@@ -134,8 +157,9 @@ OPA 策略评估（negative.rego）
 ```
 .
 ├── README.md                    # 完整机制说明（本文件）
+├── NS-22_29_STANDARD.md         # iOS 专项（NS-22/23/24/28/29）统一测试标准
 ├── run_all_negative_tests.sh    # 一键执行脚本（本地 / CI 统一入口）
-├── test_matrix.md               # 21 项安全基线矩阵
+├── test_matrix.md               # 27 项安全基线矩阵（权威编号来源）
 ├── docs/
 │   ├── NEGATIVE_TEST_GUIDE.md   # 英文技术设计文档
 │   ├── MANUAL_TEST_MATRIX.md    # 动态/人工辅助验证矩阵（Fail-Closed 补充）
@@ -147,9 +171,12 @@ OPA 策略评估（negative.rego）
 │   ├── allowlist.yaml           # 白名单（已审计第三方 SDK 字符串，严禁条目明确）
 │   └── forbidden_domains.yaml   # 禁止域名列表（FAIL / THIRDPARTY / ALLOWLIST 分类）
 ├── scripts/
+│   ├── rule_registry.py         # 规则清单单一数据源（27 项 + 状态词表，门禁/校验/一键脚本共用）
 │   ├── gate_decision.py         # 发布门禁决策脚本（读取证据 → 评估策略 → 输出 ALLOW/BLOCK）
-│   ├── validate_evidence_bundle.py # 证据完整性校验（拒绝 FRAMEWORK_READY/SKIPPED/UNKNOWN/缺失）
-│   ├── evidence_adapter.py      # 逐规则证据 → 平台聚合 bundle 适配器
+│   ├── validate_evidence_bundle.py # 证据完整性校验（拒绝非 PASS/未白名单状态）
+│   ├── evidence_adapter.py      # 逐规则证据 → 平台聚合 bundle 适配器（输出 status + rules 列表）
+│   ├── generate_sarif.py        # 证据 → SARIF 2.1.0 报告生成器
+│   ├── ns_output.py             # NS-22~29 统一输出助手（兼容 --output-json）
 │   ├── check_binary_integrity.py    # NS-09 签名/完整性
 │   ├── check_component_exposure.py  # NS-14 Android 组件暴露
 │   ├── check_dart_obfuscation.py    # NS-08 混淆 + 符号
@@ -171,7 +198,15 @@ OPA 策略评估（negative.rego）
 │   ├── check_secret_context.py      # NS-11 Secret 上下文检测
 │   ├── check_webview_security.py    # NS-16 WebView 安全
 │   ├── check_dependency_audit.py    # NS-10 第三方依赖审计
-│   └── check_forbidden_capability.py # NS-21 禁止能力动态测试
+│   ├── check_forbidden_capability.py # NS-21 禁止能力动态测试
+│   ├── check_ns22_entitlements.py   # NS-22 iOS Entitlements 三方对照
+│   ├── check_ns23_aasa.py           # NS-23 Universal Link / AASA
+│   ├── check_ns24_custom_url.py     # NS-24 Custom URL Scheme / OAuth
+│   ├── check_ns28_ats_tls.py        # NS-28 iOS ATS / TLS
+│   ├── check_ns29_authz_negative.py # NS-29 AuthN/AuthZ 负向测试
+│   ├── config.py / utils.py / validation.py # 公共配置与工具函数
+│   ├── shared/axml_parser.py        # 纯 Python binary AndroidManifest 解析
+│   └── tools/                       # 外部工具 wrapper（aapt2/apksigner/unzip）
 ├── tests/
 │   ├── conftest.py                 # pytest fixtures（构建产物、规则、断言工具）
 │   ├── test_negative_security.py   # 主测试用例（静态 + 动态映射）
@@ -264,28 +299,30 @@ OPA 策略评估（negative.rego）
 
 ---
 
-## APK 扫描报告参考（实际构建包反向检测示例）
+## APK 扫描报告生成方式
 
-本仓库包含实际 APK 扫描报告示例（`results/evidence/DESKTOP_APK_SCAN/APK_SCAN_REPORT.md`），基于桌面 APK `b731070990d8b0db3eec4a401a1eb210.apk` 执行反向检测，报告包含：
+> 说明：早期版本 README 曾引用一个随运行产物提交的具体报告样例（`results/evidence/DESKTOP_APK_SCAN/APK_SCAN_REPORT.md`），
+> 该文件属构建产物、已按 `.gitignore` 规则移除，仓库不再包含。**报告改为每次运行时动态生成**。
 
-- 基本信息（文件大小、构建时间、框架版本）
-- 完整规则映射表（每条规则状态、检测手段、发现内容、结论、修复建议）
-- 关键发现（`NS-07 FAIL`：`assets/mock/announcements_page1.json`、`announcements_page2.json`）
-- 安全影响分析（`Critical` 级别违规：内部测试数据泄露到生产包）
-- 修复建议（删除构建流程中的 `assets/mock/`、重新构建、执行完整流水线验证）
-- 门禁结论（`FAIL — 阻断发布`，修复后通过完整 CI 流程验证 `ALLOW` 才可发布）
+对生产包执行反向检测后，标准报告由以下产物组成（均在 `results/` 下动态生成）：
 
-该报告格式可作为所有后续构建包反向检测的标准模板。
+- 基本信息（文件大小、构建时间、框架版本）——见 `results/evidence/NS-*.json`
+- 完整规则映射表（每条规则状态、检测手段、发现内容、结论、修复建议）——见 `results/evidence/NS-*.json` 与 `report.md`
+- 安全影响分析与门禁结论——见 `results/gate_decision.json`（`ALLOW` / `BLOCK`）
+- 标准化 SARIF 报告——由 `python scripts/generate_sarif.py --results-dir results/ --output results/negative.sarif` 生成
+- 人工/动态辅助验证记录格式——见 `docs/MANUAL_TEST_MATRIX.md`
+
+典型违规示例：`NS-07 FAIL`（生产包含 `assets/mock/` 测试数据）应触发 `BLOCK`，须删除测试资源、重新构建并通过完整 CI 门禁后方可发布。
 
 ---
 
 ## 使用说明
 
 1. **快速检查**：`bash run_all_negative_tests.sh --apk ... --output-dir results/`
-2. **完整 CI 流水线**：参考 `ci-templates/gitlab-ci-negative-security.yml`，在 `macos-latest` 构建 + `ubuntu-latest` 测试环境执行
-3. **门禁执行**：`python scripts/gate_decision.py --evidence-dir results/ --policy-dir policies/`
+2. **完整 CI 流水线**：参考 `ci-templates/gitlab-ci-negative-security.yml`（GitLab CI：build-app 同时构建 APK/IPA，双平台测试，release-gate 门禁，generate-sarif 报告）
+3. **门禁执行**：`python scripts/gate_decision.py --evidence-dir results/ --policy-dir policies/ --allowlist policies/allowlist.yaml`
 4. **证据审计**：每条规则生成 `results/evidence/NS-XX.json`，策略决策生成 `results/policy_decision.json`；证据完整性校验 `python scripts/validate_evidence_bundle.py --evidence-dir results/evidence`
-5. **缺口追踪**：查看 `test_matrix.md` 和 `docs/pipeline_diagram.md` 了解完整 21 项基线状态与流水线位置
+5. **缺口追踪**：查看 `test_matrix.md` 和 `docs/pipeline_diagram.md` 了解完整 27 项基线状态与流水线位置
 
 ---
 
@@ -297,3 +334,21 @@ OPA 策略评估（negative.rego）
 - **业务团队**：确认 `THIRDPARTY` 分类中的第三方 SDK 是否为业务必需、提供业务功能与权限映射关系（支持 `NS-13` 完整审计）
 
 
+
+---
+
+## 版本变更记录
+
+### v1.0.1（2026-12-09）— 审查整改版
+
+本次为系统性审查后的整体修复，涉及 20 项问题，按级别归纳：
+
+- **P0 门禁链条**：新增 `scripts/rule_registry.py` 作为规则清单单一数据源（27 项），门禁与证据校验补齐 NS-22~29；`evidence_adapter.py` 输出改为 `status` + `rules[{id,status}]` 对齐 OPA 期望；`gate_decision.py` 新增 `--allowlist` 并注入 `input.allowlist`（缺失时默认拒绝）；`negative.rego` 统一放行语义与状态词表。
+- **P0 一键脚本**：`run_all_negative_tests.sh` 的 Python docstring 改为 bash 注释；可选路径全部默认值化（消除 `set -u` 崩溃）；NS-22~29 统一支持 `--output-json`（新增 `scripts/ns_output.py`）；SEC-012 纳入执行序列；域名改为 `TEST_DOMAIN` 环境变量覆盖。
+- **P1 文档与集成**：`test_matrix.md` 统一为 27 项 NS 口径；README 纳入 NS-22~29 与 `NS-22_29_STANDARD.md`、移除不存在的报告样例引用；CI 模板重构 `build-app` 依赖、补齐 `scripts/generate_sarif.py`；清理全部硬编码业务标识为通用占位符；`security/` 目录与根目录权威版本对齐（保留双树）。
+- **P2 一致性**：统一 SKIP/SKIPPED 状态词表；`docs/retest_tracking.md` 补示例；`docs/environment_limitations.md` 修正 FAIL-OPEN 术语为 Fail-Closed。
+
+所有规则脚本均通过 `python -m py_compile`，一键脚本通过 `bash -n` 语法校验。
+
+### v1.0.0
+- 初始正式发布版本，21 项基线 + SEC-012。

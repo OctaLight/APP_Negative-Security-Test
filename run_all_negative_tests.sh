@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-"""
-一键运行所有负向安全测试脚本
-"""
+# 一键运行所有负向安全测试脚本
+# 修复记录（2026-12-09 审查）：docstring→bash 注释；可选变量默认值避免 set -u 崩溃；
+#   NS-22~29 统一 --output-json；纳入 SEC-012；域名泛化。
 
-set -euo pipefail
+set -uo pipefail
 
 # 颜色定义
 RED='\033[0;31m'
@@ -33,6 +33,14 @@ log_error() {
 OUTPUT_DIR="results"
 ARTIFACTS_DIR="artifacts"
 PLATFORM="android,ios"
+# 可选路径默认值：set -u 下必须先初始化，否则未传入时引用即崩溃（P0-6 修复）
+APK_FILE=""
+IPA_FILE=""
+MANIFEST_FILE=""
+INFO_PLIST_FILE=""
+DEVICE_ID="${DEVICE_ID:-none}"
+# 目标域名（泛化）：可用环境变量 TEST_DOMAIN 覆盖，避免硬编码具体业务域名
+TEST_DOMAIN="${TEST_DOMAIN:-}"
 
 # 检查外部工具可用性
 check_tool() {
@@ -87,6 +95,10 @@ while [[ $# -gt 0 ]]; do
             PLATFORM="$2"
             shift 2
             ;;
+        --test-domain)
+            TEST_DOMAIN="$2"
+            shift 2
+            ;;
         --help)
             echo "用法: $0 [选项]"
             echo "选项:"
@@ -97,6 +109,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --output-dir DIR     输出目录 (默认: results)"
             echo "  --artifacts-dir DIR  构建产物目录 (默认: artifacts)"
             echo "  --platform LIST      测试平台，逗号分隔 (默认: android,ios)"
+            echo "  --test-domain DOMAIN AASA 目标域名（可选，留空由 Info.plist 自动提取）"
             echo "  --help               显示帮助"
             exit 0
             ;;
@@ -141,6 +154,7 @@ TEST_SCRIPTS=(
     "check_dependency_audit.py:NS-10:第三方依赖审计"
     "check_artifact_consistency.py:NS-19:构建产物一致性"
     "check_forbidden_capability.py:NS-21:禁止能力动态测试"
+    "check_release_config.py:SEC-012:Release 构建配置检查"
     "check_ns22_entitlements.py:NS-22:iOS Entitlements / 系统权限专项"
     "check_ns23_aasa.py:NS-23:Universal Link / AASA 专项"
     "check_ns24_custom_url.py:NS-24:Custom URL Scheme / OAuth 专项"
@@ -220,13 +234,24 @@ for TEST_SPEC in "${TEST_SCRIPTS[@]}"; do
     elif [[ "$TEST_ID" == "NS-22" ]]; then
         CMD_ARGS+=(--ipa "$IPA_FILE" --info-plist "$INFO_PLIST_FILE" --output-dir "$OUTPUT_DIR/NS-22" --artifacts-dir "$ARTIFACTS_DIR")
     elif [[ "$TEST_ID" == "NS-23" ]]; then
-        CMD_ARGS+=(--ipa "$IPA_FILE" --info-plist "$INFO_PLIST_FILE" --domain "xxai.com" --output-dir "$OUTPUT_DIR/NS-23")
+        # 域名泛化：优先显式 TEST_DOMAIN，否则留空由脚本从 Info.plist 自动提取
+        if [ -n "$TEST_DOMAIN" ]; then
+            CMD_ARGS+=(--domain "$TEST_DOMAIN")
+        fi
+        CMD_ARGS+=(--ipa "$IPA_FILE" --info-plist "$INFO_PLIST_FILE" --output-dir "$OUTPUT_DIR/NS-23")
     elif [[ "$TEST_ID" == "NS-24" ]]; then
         CMD_ARGS+=(--ipa "$IPA_FILE" --info-plist "$INFO_PLIST_FILE" --output-dir "$OUTPUT_DIR/NS-24")
     elif [[ "$TEST_ID" == "NS-28" ]]; then
         CMD_ARGS+=(--info-plist "$INFO_PLIST_FILE" --output-dir "$OUTPUT_DIR/NS-28")
     elif [[ "$TEST_ID" == "NS-29" ]]; then
         CMD_ARGS+=(--output-dir "$OUTPUT_DIR/NS-29" --platform "$PLATFORM")
+    elif [[ "$TEST_ID" == "SEC-012" ]]; then
+        # Release 构建配置检查：优先 artifacts/build.log，回退仓库根 build.log
+        if [ -f "$ARTIFACTS_DIR/build.log" ]; then
+            CMD_ARGS+=(--build-log "$ARTIFACTS_DIR/build.log")
+        elif [ -f "build.log" ]; then
+            CMD_ARGS+=(--build-log "build.log")
+        fi
     fi
     
     # 运行测试

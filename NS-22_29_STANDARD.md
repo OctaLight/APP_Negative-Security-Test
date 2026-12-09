@@ -64,10 +64,10 @@ results/NS-22/
 
 运行方式：
 ```bash
-bash run_all_negative_tests.sh --ipa artifacts/XXAI.ipa --info-plist artifacts/Info.plist --output-dir results --platform android,ios
+bash run_all_negative_tests.sh --ipa artifacts/APP.ipa --info-plist artifacts/Info.plist --output-dir results --platform android,ios
 ```
 
 各脚本独立运行也支持：
 ```bash
-python scripts/check_ns22_entitlements.py --ipa artifacts/XXAI.ipa --output-dir results/NS-22
+python scripts/check_ns22_entitlements.py --ipa artifacts/APP.ipa --output-dir results/NS-22
 ```

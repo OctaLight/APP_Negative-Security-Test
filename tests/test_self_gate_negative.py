@@ -1,14 +1,67 @@
 #!/usr/bin/env python3
+"""门禁自检：验证 Fail-Closed 语义与规则清单完整性（2026-12-09 修订）。"""
 import json, sys, os, subprocess
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scripts'))
 
+from rule_registry import (
+    ALL_RULES, required_rules_for, FORBIDDEN_STATUSES,
+    VALID_STATUSES, normalize_status,
+)
+
+
+def test_registry_completeness():
+    """规则清单应包含 27 项，且 NS-22~29 与 SEC-012 在内。"""
+    assert len(ALL_RULES) == 27, f"应 27 项，实际 {len(ALL_RULES)}"
+    for rid in ("NS-22", "NS-23", "NS-24", "NS-28", "NS-29", "SEC-012"):
+        assert rid in ALL_RULES, f"缺少规则 {rid}"
+    assert len(required_rules_for("ios")) == 27
+    assert len(required_rules_for("android")) == 22
+    assert "NS-22" not in required_rules_for("android")  # iOS 专项不进 android 门禁
+
+
 def test_gate_blocks_bad_states():
+    """禁止状态必须落在 FORBIDDEN_STATUSES 中，且都非 PASS。"""
+    for s in ("SKIPPED", "FRAMEWORK_READY", "REVIEW", "FAIL", "UNKNOWN", "SKIP"):
+        assert s != "PASS"
     bad_states = ["SKIPPED", "FRAMEWORK_READY", "REVIEW", "FAIL", "UNKNOWN"]
     for s in bad_states:
-        assert s != "PASS", f"State {s} must not equal PASS"
+        assert normalize_status(s) in FORBIDDEN_STATUSES or normalize_status(s) == "SKIP"
 
-def test_bundle_complete_required():
-    # 模拟缺失证据时 bundle 应无效
-    required = [f"NS-{i:02d}" for i in range(1,22)] + ["SEC-012"]
-    # 实际使用时传入真实目录
-    print("Self-test: gate must BLOCK when SKIPPED/FRAMEWORK_READY/REVIEW/FAIL present or evidence incomplete.")
+
+def test_status_normalization():
+    assert normalize_status("SKIPPED") == "SKIP"
+    assert normalize_status("UNKNOWN") == "REVIEW"
+    assert normalize_status("PASS") == "PASS"
+
+
+def test_evidence_adapter_shape(tmp_path):
+    """适配器应输出 status + rules[{id,status}]，而非 dict。"""
+    from evidence_adapter import run as adapter_run
+    ev = tmp_path / "evidence"
+    ev.mkdir()
+    for rid in required_rules_for("android"):
+        (ev / f"{rid}.json").write_text(
+            json.dumps({"id": rid, "status": "PASS"}), encoding="utf-8"
+        )
+    out = tmp_path / "android.json"
+    rc = adapter_run(str(ev), "android", str(out))
+    assert rc == 0
+    bundle = json.loads(out.read_text(encoding="utf-8"))
+    assert bundle["status"] == "PASS"
+    assert isinstance(bundle["rules"], list)
+    assert all(isinstance(r, dict) and "id" in r and "status" in r for r in bundle["rules"])
+
+
+def test_gate_allows_only_all_pass(tmp_path):
+    """门禁：全 PASS → ALLOW；任一 FAIL → BLOCK。"""
+    from gate_decision import simplified_policy_decision
+    rules = [{"id": r, "status": "PASS"} for r in required_rules_for("android")]
+    good = {
+        "platforms": ["android"],
+        "required_rules": {"android": required_rules_for("android")},
+        "allowlist": {},
+        "evidence": {"android": {"status": "PASS", "rules": rules}},
+    }
+    assert simplified_policy_decision(good)["allow"] is True
+    rules[0]["status"] = "FAIL"
+    assert simplified_policy_decision(good)["allow"] is False

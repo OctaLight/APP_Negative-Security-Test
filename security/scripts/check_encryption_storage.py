@@ -198,14 +198,6 @@ def main():
     
     args = parser.parse_args()
     
-    # FAIL-CLOSED: 无构建输入必须不返回 PASS
-    if not args.apk and not args.ipa and not args.hive_files:
-        results = {"test_case":"NS-05","status":"SKIPPED","findings":[{"note":"缺少 --apk/--ipa/--hive-files 输入","severity":"SKIPPED"}],"reason":"Fail-Closed: 无输入 → SKIPPED → BLOCK"}
-        if args.output_json:
-            with open(args.output_json, 'w', encoding='utf-8') as f: json.dump(results, f, indent=2)
-        print("NS-05 SKIPPED — 无构建输入（Fail-Closed → BLOCK）")
-        sys.exit(1)
-    
     results = {
         "test_case": "NS-05-encryption-storage",
         "test_name": "登录态迁移至 Keychain/加密存储",

@@ -16,8 +16,8 @@ def ensure_dir(p):
 
 def run_cmd(cmd, timeout=10):
     try:
-        result = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
-        return result.returncode, result.stdout, result.stderr
+        result = subprocess.run(cmd, shell=True, capture_output=True, text=True, errors="replace", timeout=timeout)
+        return result.returncode, result.stdout or "", result.stderr or ""
     except Exception as e:
         return -1, "", str(e)
 
@@ -28,6 +28,7 @@ def main():
     parser.add_argument("--info-plist", default="")
     parser.add_argument("--manifest", default="")
     parser.add_argument("--output-dir", default="results/NS-24", help="输出目录")
+    parser.add_argument("--output-json", default="", help="证据输出路径（一键脚本传入 results/evidence/NS-XX.json）")
     args = parser.parse_args()
 
     ensure_dir(args.output_dir)
@@ -76,8 +77,8 @@ def main():
     # 建立用途表（标准化要求：每个 Scheme 必须有用途）
     # 默认业务映射（根据用户描述示例）
     purpose_map = {
-        "xxai": {"purpose": "App Deep Link", "required": True, "status": "PASS"},
-        "com.xxai.app.mobile": {"purpose": "Internal Callback", "required": False, "status": "REVIEW"},
+        "example": {"purpose": "App Deep Link", "required": True, "status": "PASS"},
+        "com.example.app": {"purpose": "Internal Callback", "required": False, "status": "REVIEW"},
         "com.googleusercontent.apps": {"purpose": "Google Login", "required": True, "status": "PASS"}
     }
     # 对提取到的每个 Scheme 建立条目；若无业务依据则标记为 REVIEW
@@ -98,7 +99,7 @@ def main():
     result["checks"]["callback_dynamic_tests"] = "REVIEW"
     result["checks"]["scheme_hijack_validation"] = "REVIEW"
     result["notes"].append("OAuth state/noset/PKCE/redirect_uri 检查：需要运行时动态测试（正常/篡改 state、重复 state、过期 code、重复 code、错误 client_id）才能最终判定 PASS/FAIL。静态检查已记录标准框架。")
-    result["notes"].append("Scheme 劫持验证：需要在测试环境安装一个测试 App 注册相同 Scheme，观察 XXAI OAuth Callback 是否可能被截获。仅在证明敏感认证结果通过可被劫持的 Scheme 传递且无充分保护时，才可判 FAIL；否则为 REVIEW。")
+    result["notes"].append("Scheme 劫持验证：需要在测试环境安装一个测试 App 注册相同 Scheme，观察 APP OAuth Callback 是否可能被截获。仅在证明敏感认证结果通过可被劫持的 Scheme 传递且无充分保护时，才可判 FAIL；否则为 REVIEW。")
 
     # 最终状态判断：不能直接判 PASS（缺少动态验证）；不能直接判 FAIL（无证据证明漏洞存在）
     # 标准化要求：没有足够证据完成最终判断 → REVIEW
@@ -156,8 +157,8 @@ def main():
 - 预期：拒绝
 
 ### Scheme 劫持测试
-- 在测试设备安装测试 App 注册相同 Scheme（如 `xxai`）
-- 触发 XXAI OAuth 回调
+- 在测试设备安装测试 App 注册相同 Scheme（如 `example`）
+- 触发 APP OAuth 回调
 - 观察：敏感认证结果（如 `token`、用户标识）是否可能被测试 App 截获
 - 判定条件：仅在证明敏感认证结果通过可被劫持的 Scheme 传递，且无充分保护（如无 state 绑定、无签名验证、无应用来源校验）时 → FAIL；否则 → REVIEW（不能直接判 FAIL）。
 """
@@ -201,6 +202,8 @@ def main():
 """
     with open(os.path.join(args.output_dir, "report.md"), "w", encoding="utf-8") as f:
         f.write(report_md)
+    from ns_output import emit_output_json
+    emit_output_json(getattr(args, "output_json", ""), result, evidence_bundle)
     print(f"[NS-24] 完成。状态={result['status']}, 原因={result['reason']}, 输出={args.output_dir}")
     return 0
 

@@ -17,8 +17,9 @@ def ensure_dir(p):
 
 def run_cmd(cmd, capture=True):
     try:
-        result = subprocess.run(cmd, shell=True, capture_output=capture, text=True, timeout=30)
-        return result.returncode, result.stdout, result.stderr
+        result = subprocess.run(cmd, shell=True, capture_output=capture, text=True, errors="replace", timeout=30)
+        # None 安全：某些平台/异常路径 stdout/stderr 可能为 None
+        return result.returncode, result.stdout or "", result.stderr or ""
     except Exception as e:
         return -1, "", str(e)
 
@@ -39,6 +40,7 @@ def main():
     parser.add_argument("--info-plist", default="", help="Info.plist 路径（可选，自动从解包提取）")
     parser.add_argument("--output-dir", default="results/NS-22", help="输出目录")
     parser.add_argument("--artifacts-dir", default="artifacts", help="构建产物目录")
+    parser.add_argument("--output-json", default="", help="证据输出路径（一键脚本传入 results/evidence/NS-XX.json）")
     args = parser.parse_args()
 
     ensure_dir(args.output_dir)
@@ -98,7 +100,7 @@ def main():
         result["notes"].append("工具可用：codesign 已就绪。")
 
     # 提取对象：IPA 解包
-    ipa_path = args.ipa if args.ipa else os.path.join(args.artifacts_dir, "XXAI.ipa")
+    ipa_path = args.ipa if args.ipa else os.path.join(args.artifacts_dir, "APP.ipa")
     payload_path = None
     mobileprovision_path = None
     info_plist_path = args.info_plist
@@ -112,6 +114,8 @@ def main():
         evidence_raw = {"test_case": "NS-22", "status": result["status"], "reason": result["reason"], "timestamp": timestamp, "checks": result["checks"], "notes": result["notes"]}
         write_json(os.path.join(args.output_dir, "evidence.json"), evidence_raw)
         write_md(os.path.join(args.output_dir, "report.md"), f"# NS-22 报告\n\n状态: {result['status']}\n原因: {result['reason']}\n时间: {timestamp}\n\n## 证据\n- IPA 未找到\n\n## 人工 REVIEW\n- 当前环境无法执行完整专项验证，需人工在 macOS + Xcode 环境补测。")
+        from ns_output import emit_output_json
+        emit_output_json(getattr(args, "output_json", ""), result)
         return 0
 
     # 解包
@@ -127,6 +131,8 @@ def main():
         result["notes"].append(f"解包失败: {e}")
         write_json(os.path.join(args.output_dir, "summary.json"), result)
         write_json(os.path.join(args.output_dir, "evidence.json"), {"test_case":"NS-22","status":"REVIEW","reason":"unzip_failed","timestamp":timestamp})
+        from ns_output import emit_output_json
+        emit_output_json(getattr(args, "output_json", ""), result)
         return 1
 
     # 找到 Payload
@@ -150,6 +156,8 @@ def main():
         result["reason"] = "payload_not_found_after_extract"
         result["notes"].append("解包后未找到 Payload/*.app")
         write_json(os.path.join(args.output_dir, "summary.json"), result)
+        from ns_output import emit_output_json
+        emit_output_json(getattr(args, "output_json", ""), result)
         return 1
 
     # 提取 mobileprovision
@@ -347,12 +355,14 @@ def main():
 ## 建议
 执行完整验证建议命令（在 macOS + Xcode CLI 环境）：
 ```bash
-unzip XXAI.ipa -d results/NS-22/raw/extracted/
+unzip APP.ipa -d results/NS-22/raw/extracted/
 security cms -D -i results/NS-22/raw/extracted/Payload/*.app/embedded.mobileprovision > results/NS-22/raw/profile.txt
 codesign -d --entitlements :- results/NS-22/raw/extracted/Payload/*.app > results/NS-22/raw/codesign_entitlements.xml
 ```
 """
     write_md(os.path.join(args.output_dir, "report.md"), report_md)
+    from ns_output import emit_output_json
+    emit_output_json(getattr(args, "output_json", ""), result, evidence_bundle)
     print(f"[NS-22] 完成。状态={result['status']}, 原因={result['reason']}, 输出={args.output_dir}")
     return 0
 

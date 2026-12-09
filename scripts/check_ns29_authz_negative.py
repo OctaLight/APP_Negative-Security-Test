@@ -18,6 +18,7 @@ def ensure_dir(p):
 def main():
     parser = argparse.ArgumentParser(description="NS-29 Auth & Authorization Negative Security Test")
     parser.add_argument("--output-dir", default="results/NS-29", help="输出目录")
+    parser.add_argument("--output-json", default="", help="证据输出路径（一键脚本传入 results/evidence/NS-XX.json）")
     parser.add_argument("--platform", default="android,ios", help="测试平台")
     args = parser.parse_args()
 
@@ -217,6 +218,8 @@ def main():
 """
     with open(os.path.join(args.output_dir, "report.md"), "w", encoding="utf-8") as f:
         f.write(report_md)
+    from ns_output import emit_output_json
+    emit_output_json(getattr(args, "output_json", ""), result, evidence_bundle)
     print(f"[NS-29] 完成。状态={result['status']}, 原因={result['reason']}, 输出={args.output_dir}")
     return 0
 

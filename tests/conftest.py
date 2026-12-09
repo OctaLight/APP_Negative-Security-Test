@@ -17,8 +17,17 @@ import pytest
 
 @pytest.fixture(scope="session")
 def project_root():
-    """项目根目录"""
-    return Path(__file__).resolve().parents[2]
+    """项目根目录（健壮定位：向上查找同时含 scripts/ 与 policies/ 的目录）。
+
+    修复记录（2026-12-09）：原实现用 parents[2] 固定层级，当仓库被克隆到
+    更深/更浅的路径时会指向错误目录，导致所有测试找不到脚本。改为按结构特征查找。
+    """
+    here = Path(__file__).resolve()
+    for candidate in [here.parent, *here.parents]:
+        if (candidate / "scripts").is_dir() and (candidate / "policies").is_dir():
+            return candidate
+    # 兜底：tests/ 的上一级
+    return here.parent.parent
 
 
 @pytest.fixture(scope="session")

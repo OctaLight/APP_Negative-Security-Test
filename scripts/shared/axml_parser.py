@@ -77,7 +77,7 @@ def parse_axml_manifest(source: str):
             r"\b(dev|test|staging|local|localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168|10\.|172\.(1[6-9]|2[0-9]|3[01]))\.", n
         ) or re.search(r"\.test\.|\.dev\.|\.local$|test\.local", n):
             dev_test.add(n)
-        if re.search(r"(xxai|ope)\.(com|ai|net|org)", n):
+        if re.search(r"(example|app)\.(com|ai|net|org)", n):
             prod.add(n)
         if re.search(r"google|firebase|gms|mlkit|crazecoder|dexterous|fluttercommunity|play\.google", n):
             third.add(n)
@@ -88,7 +88,7 @@ def parse_axml_manifest(source: str):
     }
 
     # ---- 深链（NS-03）----
-    schemes = {n for n in norm if n in ("http", "https", "xxxai", "xxai", "file", "content", "intent")}
+    schemes = {n for n in norm if n in ("http", "https", "myapp", "example", "file", "content", "intent")}
     hosts = {n for n in norm if re.fullmatch(r"[a-z0-9][a-z0-9.\-]*\.(com|ai|net|org)", n)}
     result["deep_link"] = {"schemes": sorted(schemes), "hosts": sorted(hosts)}
 

@@ -17,8 +17,8 @@ def ensure_dir(p):
 
 def run_cmd(cmd, timeout=15):
     try:
-        result = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
-        return result.returncode, result.stdout, result.stderr
+        result = subprocess.run(cmd, shell=True, capture_output=True, text=True, errors="replace", timeout=timeout)
+        return result.returncode, result.stdout or "", result.stderr or ""
     except Exception as e:
         return -1, "", str(e)
 
@@ -29,6 +29,7 @@ def main():
     parser.add_argument("--info-plist", default="", help="Info.plist 路径")
     parser.add_argument("--domain", default="", help="目标域名，默认自动提取")
     parser.add_argument("--output-dir", default="results/NS-23", help="输出目录")
+    parser.add_argument("--output-json", default="", help="证据输出路径（一键脚本传入 results/evidence/NS-XX.json）")
     args = parser.parse_args()
 
     ensure_dir(args.output_dir)
@@ -86,7 +87,7 @@ def main():
                 domains = domain_items
         else:
             # 默认假设测试域名（根据用户描述）
-            domains = ["xxai.com", "www.xxai.com"]
+            domains = ["example.com", "www.example.com"]
             result["notes"].append("未提供 Info.plist / domain 参数，使用默认测试域名列表（演示）。")
 
     result["checks"]["associated_domains_extracted"] = "PASS" if domains else "FAIL"
@@ -219,7 +220,7 @@ def main():
 
 ## 流程执行
 1. 测试准备: 完成
-2. 提取测试对象: 提取 `com.apple.developer.associated-domains`（或默认域名 `xxai.com`, `www.xxai.com`）
+2. 提取测试对象: 提取 `com.apple.developer.associated-domains`（或默认域名 `example.com`, `www.example.com`）
 3. 基础静态检查: 提取 Entitlements 完成
 4. 专项规则检查: AASA 文件请求与解析完成
 5. 必要动态验证: **REVIEW（需要真实设备正向/反向测试）**
@@ -248,10 +249,12 @@ def main():
 - 工具不可用（`curl` 缺失）→ `REVIEW`，**不允许判 FAIL**。
 - AASA 文件存在但无法解析 JSON → `REVIEW`（不能仅凭 HTTP 200 通过）。
 - `paths` 中存在 `*` 或 `/*` 且无明确业务依据 → 应由人工 REVIEW 改为 `FAIL`。
-- 完整验证需结合真实业务：`https://xxai.com/link/test` 应唤起 XXAI App，`https://xxai.com/admin/test` 不应唤起。
+- 完整验证需结合真实业务：`https://example.com/link/test` 应唤起 APP App，`https://example.com/admin/test` 不应唤起。
 """
     with open(os.path.join(args.output_dir, "report.md"), "w", encoding="utf-8") as f:
         f.write(report_md)
+    from ns_output import emit_output_json
+    emit_output_json(getattr(args, "output_json", ""), result, evidence_bundle)
     print(f"[NS-23] 完成。状态={result['status']}, 原因={result['reason']}, 输出={args.output_dir}")
     return 0
 

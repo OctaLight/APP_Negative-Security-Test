@@ -12,14 +12,14 @@ whitelist:
     reason: "SDK 内部仅用于内部遥测，不暴露给终端用户；已在构建时通过 ProGuard 移除"
 
   # 已知的非生产资源文件名（已从生产包中移除，仅保留白名单记录）
-  - pattern: "mock_news_\d+\\.json"
+  - pattern: 'mock_news_\d+\.json'
     source: "LegacyMockDataModule"
     review_date: "2025-01-15"
     approved_by: "security-team"
     reason: "已在构建脚本中通过条件编译排除；白名单用于防止误报"
 
   # 允许在测试环境中使用但不应出现在生产包中的深链 host（仅用于 CI 测试验证）
-  - pattern: "test\.example\.com"
+  - pattern: 'test\.example\.com'
     source: "CI-Test-Environment"
     review_date: "2025-01-15"
     approved_by: "security-team"

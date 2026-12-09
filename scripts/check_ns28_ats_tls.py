@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 NS-28: iOS ATS / TLS Security Check
-目标：验证 XXAI 与服务器通信是否始终经过安全 TLS 通道，App 没有错误关闭 iOS 网络安全保护
+目标：验证 APP 与服务器通信是否始终经过安全 TLS 通道，App 没有错误关闭 iOS 网络安全保护
 标准流程：检查 ATS 配置 → 扫描所有 URL（代码/资源/二进制）→ TLS 实际测试（curl/openssl）→ 动态代理测试（MITM/无效证书）→ 证据 → 判定
 状态：PASS / FAIL / REVIEW / SKIP
 工具不可用（curl/openssl 缺失）→ REVIEW + reason=tool_unavailable
@@ -18,8 +18,8 @@ def ensure_dir(p):
 
 def run_cmd(cmd, timeout=15):
     try:
-        result = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
-        return result.returncode, result.stdout, result.stderr
+        result = subprocess.run(cmd, shell=True, capture_output=True, text=True, errors="replace", timeout=timeout)
+        return result.returncode, result.stdout or "", result.stderr or ""
     except Exception as e:
         return -1, "", str(e)
 
@@ -28,6 +28,7 @@ def main():
     parser = argparse.ArgumentParser(description="NS-28 ATS / TLS Security Check")
     parser.add_argument("--info-plist", default="", help="Info.plist 路径")
     parser.add_argument("--output-dir", default="results/NS-28", help="输出目录")
+    parser.add_argument("--output-json", default="", help="证据输出路径（一键脚本传入 results/evidence/NS-XX.json）")
     args = parser.parse_args()
     ensure_dir(args.output_dir)
     ensure_dir(os.path.join(args.output_dir, "raw"))
@@ -103,7 +104,7 @@ def main():
     # 扫描 URL（简化：假设从代码/配置中提取；真实项目应扫描 Dart 代码、assets、二进制字符串）
     # 这里演示标准化框架：记录扫描计划和发现
     # 假设扫描发现没有 http://（演示 PASS 情况）；如果发现则记录
-    scanned_urls = ["https://api.xxai.com", "https://auth.xxai.com"]
+    scanned_urls = ["https://api.example.com", "https://auth.example.com"]
     http_found = False
     # 简化：从 Info.plist 中查找 http:// 字符串
     if info_path and os.path.isfile(info_path):
@@ -117,9 +118,9 @@ def main():
     result["evidence"]["scanned_urls"] = scanned_urls
     result["evidence"]["http_found_in_binary"] = http_found
 
-    # TLS 实际测试（简化：使用 curl 检查 https://api.xxai.com，演示标准流程）
+    # TLS 实际测试（简化：使用 curl 检查 https://api.example.com，演示标准流程）
     # 实际项目中应提供真实 API 域名
-    test_domain = "api.xxai.com"
+    test_domain = "api.example.com"
     tls_version = "UNKNOWN"
     cert_valid = False
     cert_expired = False
@@ -153,7 +154,7 @@ openssl s_client -connect {test_domain}:443 -tls1_2 2>/dev/null | tee raw/openss
         result["checks"]["certificate_check"] = "REVIEW"
         result["checks"]["invalid_certificate_rejected"] = "REVIEW"
         result["checks"]["mitm_rejected"] = "REVIEW"
-        result["notes"].append("真实 TLS 测试需要可访问的真实服务器域名（如 api.xxai.com）；当前脚本记录标准化测试框架和计划。")
+        result["notes"].append("真实 TLS 测试需要可访问的真实服务器域名（如 api.example.com）；当前脚本记录标准化测试框架和计划。")
     else:
         result["status"] = "REVIEW"
         result["reason"] = "tool_unavailable: curl/openssl not available"
@@ -231,6 +232,8 @@ openssl s_client -connect {test_domain}:443 -tls1_2 2>/dev/null | tee raw/openss
 """
     with open(os.path.join(args.output_dir, "report.md"), "w", encoding="utf-8") as f:
         f.write(report_md)
+    from ns_output import emit_output_json
+    emit_output_json(getattr(args, "output_json", ""), result, evidence_bundle)
     print(f"[NS-28] 完成。状态={result['status']}, 原因={result['reason']}, 输出={args.output_dir}")
     return 0
 

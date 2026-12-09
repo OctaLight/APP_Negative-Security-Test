@@ -124,8 +124,7 @@ def main():
     print(f"SEC-012 结果: {res['status']}")
     for f in res["findings"]:
         print(f"  - [{f['severity']}] {f['type']} {f.get('value','')}")
-
-    # Fail-Closed：仅真实 PASS 才 exit 0；SKIPPED / FAIL 均 exit 1（SKIPPED → BLOCK）
+    
     sys.exit(0 if res["status"] == "PASS" else 1)
 
 if __name__ == "__main__":

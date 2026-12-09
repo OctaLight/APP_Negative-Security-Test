@@ -167,6 +167,23 @@ class TestNegativeSecurity:
         test.assert_pass()
 
 
+def pytest_configure(config):
+    """pytest 配置钩子"""
+    config._security_test_config = {
+        "test_cases": [
+            "NS-01-debug-isolation",
+            "NS-02-domain-isolation",
+            "NS-03-deep-link-isolation",
+            "NS-04-log-isolation",
+            "NS-05-encryption-storage",
+            "NS-06-ios-file-sharing",
+            "NS-07-mock-data-removal",
+            "NS-08-dart-obfuscation",
+            "NS-09-binary-integrity"
+        ]
+    }
+
+
 @pytest.fixture(scope="session")
 def security_test_summary(test_report_dir):
     """安全测试汇总结果"""

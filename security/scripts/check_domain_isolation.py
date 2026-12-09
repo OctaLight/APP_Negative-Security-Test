@@ -174,10 +174,10 @@ def main():
     parser.add_argument("--artifacts-dir", default="results/artifacts", help="输出目录")
     parser.add_argument("--output-json", help="输出 JSON 结果文件")
     parser.add_argument("--production-domains", nargs="*", default=[
-        "api.xxai.com", "feed-api.xxai.com", "auth.xxai.com", "xxai.com"
+        "api.example.com", "feed-api.example.com", "auth.example.com", "example.com"
     ], help="生产域名白名单")
     parser.add_argument("--production-associated-domains", nargs="*", default=[
-        "applinks:xxai.com"
+        "applinks:example.com"
     ], help="生产 Associated Domains 白名单")
     
     args = parser.parse_args()
@@ -198,7 +198,7 @@ def main():
     # 系统/框架允许的域名与 scheme（NS-02 白名单扩展，避免 AXML 解析产物误报）
     SYSTEM_DOMAIN_WHITELIST = {
         "schemas.android.com", "android", "schemas.android", "com.android", "com.google.android",
-        "xxai", "https", "http", "file", "content", "intent", "flutter",
+        "example", "https", "http", "file", "content", "intent", "flutter",
     }
 
     manifest_path = Path(args.manifest)
@@ -219,8 +219,8 @@ def main():
                 })
 
         for url in manifest_data.get("urls", []):
-            # AXML 分支的 urls 实为 schemes（xxai/https/intent 等），直接跳过；
-            # 文本 XML 分支的 urls 形如 https://xxai.com，按 host 校验
+            # AXML 分支的 urls 实为 schemes（example/https/intent 等），直接跳过；
+            # 文本 XML 分支的 urls 形如 https://example.com，按 host 校验
             if "://" in url:
                 parsed_url = url.split("://")[1].split("/")[0]
                 if parsed_url not in production_domains:

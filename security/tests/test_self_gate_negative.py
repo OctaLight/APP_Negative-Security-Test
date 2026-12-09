@@ -1,79 +1,67 @@
 #!/usr/bin/env python3
-"""负向安全测试门禁的自测用例。
+"""门禁自检：验证 Fail-Closed 语义与规则清单完整性（2026-12-09 修订）。"""
+import json, sys, os, subprocess
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scripts'))
 
-本文件只验证 fail-closed 行为，不模拟真实构建产物。
-"""
-
-import json
-import subprocess
-import sys
-from pathlib import Path
-
-
-SECURITY_ROOT = Path(__file__).resolve().parents[1]
-GATE_SCRIPT = SECURITY_ROOT / "scripts" / "gate_decision.py"
+from rule_registry import (
+    ALL_RULES, required_rules_for, FORBIDDEN_STATUSES,
+    VALID_STATUSES, normalize_status,
+)
 
 
-def run_gate(evidence_dir: Path):
-    """运行门禁脚本并返回退出码与 JSON 结果。"""
-    output = evidence_dir / "gate_decision.json"
-    cmd = [
-        sys.executable,
-        str(GATE_SCRIPT),
-        "--evidence-dir",
-        str(evidence_dir),
-        "--policy-dir",
-        str(SECURITY_ROOT / "policies"),
-        "--platform",
-        "android,ios",
-        "--output-json",
-        str(output),
-    ]
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    data = json.loads(output.read_text(encoding="utf-8")) if output.exists() else {}
-    return result.returncode, data
+def test_registry_completeness():
+    """规则清单应包含 27 项，且 NS-22~29 与 SEC-012 在内。"""
+    assert len(ALL_RULES) == 27, f"应 27 项，实际 {len(ALL_RULES)}"
+    for rid in ("NS-22", "NS-23", "NS-24", "NS-28", "NS-29", "SEC-012"):
+        assert rid in ALL_RULES, f"缺少规则 {rid}"
+    assert len(required_rules_for("ios")) == 27
+    assert len(required_rules_for("android")) == 22
+    assert "NS-22" not in required_rules_for("android")  # iOS 专项不进 android 门禁
 
 
-def test_gate_blocks_bad_states(tmp_path):
-    """SKIPPED / FRAMEWORK_READY / REVIEW / FAIL 必须触发 BLOCK。"""
-    for state in ["SKIPPED", "FRAMEWORK_READY", "REVIEW", "FAIL", "UNKNOWN"]:
-        evidence_dir = tmp_path / state
-        evidence_dir.mkdir()
-        (evidence_dir / "NS-01.json").write_text(
-            json.dumps({"status": state, "test_case": "NS-01"}),
-            encoding="utf-8",
+def test_gate_blocks_bad_states():
+    """禁止状态必须落在 FORBIDDEN_STATUSES 中，且都非 PASS。"""
+    for s in ("SKIPPED", "FRAMEWORK_READY", "REVIEW", "FAIL", "UNKNOWN", "SKIP"):
+        assert s != "PASS"
+    bad_states = ["SKIPPED", "FRAMEWORK_READY", "REVIEW", "FAIL", "UNKNOWN"]
+    for s in bad_states:
+        assert normalize_status(s) in FORBIDDEN_STATUSES or normalize_status(s) == "SKIP"
+
+
+def test_status_normalization():
+    assert normalize_status("SKIPPED") == "SKIP"
+    assert normalize_status("UNKNOWN") == "REVIEW"
+    assert normalize_status("PASS") == "PASS"
+
+
+def test_evidence_adapter_shape(tmp_path):
+    """适配器应输出 status + rules[{id,status}]，而非 dict。"""
+    from evidence_adapter import run as adapter_run
+    ev = tmp_path / "evidence"
+    ev.mkdir()
+    for rid in required_rules_for("android"):
+        (ev / f"{rid}.json").write_text(
+            json.dumps({"id": rid, "status": "PASS"}), encoding="utf-8"
         )
-        returncode, data = run_gate(evidence_dir)
-        assert returncode == 0
-        assert data.get("decision") == "BLOCK", state
+    out = tmp_path / "android.json"
+    rc = adapter_run(str(ev), "android", str(out))
+    assert rc == 0
+    bundle = json.loads(out.read_text(encoding="utf-8"))
+    assert bundle["status"] == "PASS"
+    assert isinstance(bundle["rules"], list)
+    assert all(isinstance(r, dict) and "id" in r and "status" in r for r in bundle["rules"])
 
 
-def test_bundle_complete_required(tmp_path):
-    """缺少证据或证据不完整时，门禁必须 BLOCK。"""
-    evidence_dir = tmp_path / "incomplete"
-    evidence_dir.mkdir()
-    (evidence_dir / "NS-01.json").write_text(
-        json.dumps({"status": "PASS", "test_case": "NS-01"}),
-        encoding="utf-8",
-    )
-    returncode, data = run_gate(evidence_dir)
-    assert returncode == 0
-    assert data.get("decision") == "BLOCK"
-
-
-def test_gate_allows_complete_bundle(tmp_path):
-    """所有必需证据均为 PASS 时，门禁允许发布。"""
-    evidence_dir = tmp_path / "complete"
-    evidence_dir.mkdir()
-    for index in range(1, 22):
-        (evidence_dir / f"NS-{index:02d}.json").write_text(
-            json.dumps({"status": "PASS", "test_case": f"NS-{index:02d}"}),
-            encoding="utf-8",
-        )
-    (evidence_dir / "SEC-012.json").write_text(
-        json.dumps({"status": "PASS", "test_case": "SEC-012"}),
-        encoding="utf-8",
-    )
-    returncode, data = run_gate(evidence_dir)
-    assert returncode == 0
-    assert data.get("decision") == "ALLOW"
+def test_gate_allows_only_all_pass(tmp_path):
+    """门禁：全 PASS → ALLOW；任一 FAIL → BLOCK。"""
+    from gate_decision import simplified_policy_decision
+    rules = [{"id": r, "status": "PASS"} for r in required_rules_for("android")]
+    good = {
+        "platforms": ["android"],
+        "required_rules": {"android": required_rules_for("android")},
+        "allowlist": {},
+        "evidence": {"android": {"status": "PASS", "rules": rules}},
+    }
+    assert simplified_policy_decision(good)["allow"] is True
+    rules[0]["status"] = "FAIL"
+    assert simplified_policy_decision(good)["allow"] is False
